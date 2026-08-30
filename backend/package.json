@@ -1,0 +1,14 @@
+{
+  "name": "fault-tolerant-pipeline",
+  "version": "1.0.0",
+  "description": "Fault-tolerant data processing system - internship assignment",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}
