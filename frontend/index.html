@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pipeline Console — Fault-Tolerant Data Processing</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #14171b;
+    --panel-2: #1b1f24;
+    --border: #2a2f36;
+    --text: #e6e9ec;
+    --muted: #8b939c;
+    --accent: #4fd1a5;
+    --danger: #e0665a;
+    --warn: #e0b35a;
+    --mono: "SF Mono", "Fira Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  header h1 .dot { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 12px; }
+  main {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 1px;
+    background: var(--border);
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .col {
+    background: var(--bg);
+    padding: 20px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .panel h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 10px 0;
+    font-weight: 600;
+  }
+  textarea {
+    width: 100%;
+    min-height: 160px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    resize: vertical;
+  }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  select, input[type=text] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  button {
+    background: var(--accent);
+    color: #08110d;
+    border: none;
+    border-radius: 4px;
+    padding: 8px 14px;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+  }
+  label.toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--warn);
+    cursor: pointer;
+    user-select: none;
+  }
+  .status-line {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    display: none;
+  }
+  .status-line.show { display: block; }
+  .status-line.ok { background: rgba(79,209,165,0.1); border: 1px solid var(--accent); color: var(--accent); }
+  .status-line.err { background: rgba(224,102,90,0.1); border: 1px solid var(--danger); color: var(--danger); }
+  .status-line.warn { background: rgba(224,179,90,0.1); border: 1px solid var(--warn); color: var(--warn); }
+
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  @media (max-width: 1300px) { .grid3 { grid-template-columns: 1fr; } }
+
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .badge.ok { background: rgba(79,209,165,0.15); color: var(--accent); }
+  .badge.err { background: rgba(224,102,90,0.15); color: var(--danger); }
+  .badge.pending { background: rgba(224,179,90,0.15); color: var(--warn); }
+
+  .event-item {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    background: var(--panel-2);
+  }
+  .event-item .meta { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .event-item pre { margin: 6px 0 0 0; font-size: 11px; color: var(--text); white-space: pre-wrap; word-break: break-all; }
+  .list { max-height: 420px; overflow-y: auto; }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 0; }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat .num { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .stat .label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 10px; text-transform: uppercase; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .presets button { padding: 5px 9px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot">●</span> pipeline-console</h1>
+  <div class="sub">fault-tolerant ingestion &amp; aggregation — internship assignment</div>
+</header>
+
+<main>
+  <div class="col">
+    <div class="panel">
+      <h2>Submit raw event</h2>
+      <div class="presets">
+        <button class="ghost" data-preset="clean">clean</button>
+        <button class="ghost" data-preset="messy">messy fields</button>
+        <button class="ghost" data-preset="malformed">malformed</button>
+        <button class="ghost" data-preset="extra">extra fields</button>
+      </div>
+      <textarea id="eventInput"></textarea>
+      <div class="row">
+        <label class="toggle">
+          <input type="checkbox" id="simulateFailure" />
+          simulate DB write failure
+        </label>
+      </div>
+      <div class="row">
+        <button id="submitBtn">Submit event</button>
+        <button id="retryBtn" class="secondary" style="display:none;">Retry same event</button>
+        <button id="resetBtn" class="ghost">Reset store</button>
+      </div>
+      <div id="statusLine" class="status-line"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Aggregate filters</h2>
+      <div class="row">
+        <input type="text" id="filterClient" placeholder="client id" />
+        <input type="text" id="filterMetric" placeholder="metric" />
+      </div>
+      <div class="row">
+        <input type="text" id="filterFrom" placeholder="from (ISO or blank)" />
+        <input type="text" id="filterTo" placeholder="to (ISO or blank)" />
+      </div>
+      <div class="row">
+        <button id="applyFilters" class="secondary">Apply</button>
+        <button id="clearFilters" class="ghost">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <h2>Aggregated results</h2>
+      <div id="aggStats" class="stat-grid">
+        <div class="stat"><div class="num" id="statCount">0</div><div class="label">count</div></div>
+        <div class="stat"><div class="num" id="statTotal">0</div><div class="label">total</div></div>
+        <div class="stat"><div class="num" id="statAvg">0</div><div class="label">avg</div></div>
+      </div>
+      <table>
+        <thead><tr><th>By client</th><th>count</th><th>total</th></tr></thead>
+        <tbody id="byClientBody"></tbody>
+      </table>
+    </div>
+
+    <div class="grid3">
+      <div class="panel">
+        <h2>Processed <span id="processedCount" class="badge ok">0</span></h2>
+        <div id="processedList" class="list"></div>
+      </div>
+      <div class="panel">
+        <h2>Rejected <span id="rejectedCount" class="badge err">0</span></h2>
+        <div id="rejectedList" class="list"></div>
+      </div>
+      <div class="panel">
+        <h2>Pending (in-flight) <span id="pendingCount" class="badge pending">0</span></h2>
+        <div id="pendingList" class="list"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API = ""; // same-origin
+
+const presets = {
+  clean: {
+    source: "client_A",
+    payload: { metric: "value", amount: "1200", timestamp: "2024/01/01" }
+  },
+  messy: {
+    source: "client_B",
+    payload: { metric_name: "orders", amt: 42.5, ts: "2024-03-15T10:00:00Z" }
+  },
+  malformed: {
+    source: "client_C",
+    payload: { type: "clicks", value: "not-a-number", date: "yesterday" }
+  },
+  extra: {
+    source: "client_D",
+    payload: { metric: "signups", amount: 3, timestamp: "2024-05-01", region: "APAC", campaign: "spring-launch" }
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+const eventInput = $("eventInput");
+eventInput.value = JSON.stringify(presets.clean, null, 2);
+
+document.querySelectorAll("[data-preset]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    eventInput.value = JSON.stringify(presets[btn.dataset.preset], null, 2);
+  });
+});
+
+function showStatus(kind, msg) {
+  const el = $("statusLine");
+  el.className = "status-line show " + kind;
+  el.textContent = msg;
+}
+
+let lastPayload = null;
+
+async function submitEvent() {
+  let body;
+  try {
+    body = JSON.parse(eventInput.value);
+  } catch (e) {
+    showStatus("err", "Invalid JSON: " + e.message);
+    return;
+  }
+  body.__simulateFailure = $("simulateFailure").checked;
+  lastPayload = eventInput.value; // preserve exact raw text for a true retry
+
+  try {
+    const res = await fetch(API + "/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+
+    if (res.status === 201) {
+      showStatus("ok", "processed  ·  key " + data.idempotency_key.slice(0, 12) + "…\n" + JSON.stringify(data.event, null, 2));
+      $("retryBtn").style.display = "none";
+    } else if (res.status === 200) {
+      showStatus("ok", "already processed (duplicate/retry detected)  ·  key " + data.idempotency_key.slice(0, 12) + "…\nno double count occurred.");
+      $("retryBtn").style.display = "none";
+    } else if (res.status === 422) {
+      showStatus("err", "rejected: " + data.errors.join("; "));
+      $("retryBtn").style.display = "none";
+    } else if (res.status === 500) {
+      showStatus("warn", "simulated DB write failure. Raw event is safely persisted and marked pending.\nClick 'Retry same event' — it will complete without creating a duplicate.");
+      $("retryBtn").style.display = "inline-block";
+    } else {
+      showStatus("err", "unexpected: " + JSON.stringify(data));
+    }
+  } catch (e) {
+    showStatus("err", "network error: " + e.message);
+  }
+  refreshAll();
+}
+
+$("submitBtn").addEventListener("click", submitEvent);
+
+$("retryBtn").addEventListener("click", async () => {
+  // Same raw payload, failure toggle turned off this time — mirrors a client retry.
+  $("simulateFailure").checked = false;
+  eventInput.value = lastPayload;
+  await submitEvent();
+});
+
+$("resetBtn").addEventListener("click", async () => {
+  await fetch(API + "/api/reset", { method: "POST" });
+  showStatus("ok", "store reset.");
+  refreshAll();
+});
+
+function renderEventList(container, items, kind) {
+  container.innerHTML = "";
+  if (!items.length) {
+    container.innerHTML = '<div class="empty">none yet</div>';
+    return;
+  }
+  items.slice().reverse().forEach(item => {
+    const div = document.createElement("div");
+    div.className = "event-item";
+    const key = (item.idempotency_key || "").slice(0, 10);
+    if (kind === "processed") {
+      div.innerHTML = `<strong>${item.client_id}</strong> · ${item.metric} = ${item.amount}
+        <div class="meta">key ${key}… · ${item.timestamp}</div>`;
+    } else if (kind === "rejected") {
+      div.innerHTML = `<strong>rejected</strong> · key ${key}…
+        <div class="meta">${item.errors.join("; ")}</div>`;
+    } else {
+      div.innerHTML = `<strong>pending</strong> · key ${key}…
+        <div class="meta">received ${item.receivedAt}</div>
+        <pre>${JSON.stringify(item.rawBody)}</pre>`;
+    }
+    container.appendChild(div);
+  });
+}
+
+async function refreshAll() {
+  const [processed, rejected, pending] = await Promise.all([
+    fetch(API + "/api/events/processed").then(r => r.json()),
+    fetch(API + "/api/events/rejected").then(r => r.json()),
+    fetch(API + "/api/events/pending").then(r => r.json())
+  ]);
+  $("processedCount").textContent = processed.length;
+  $("rejectedCount").textContent = rejected.length;
+  $("pendingCount").textContent = pending.length;
+  renderEventList($("processedList"), processed, "processed");
+  renderEventList($("rejectedList"), rejected, "rejected");
+  renderEventList($("pendingList"), pending, "pending");
+  await refreshAggregate();
+}
+
+async function refreshAggregate() {
+  const params = new URLSearchParams();
+  const c = $("filterClient").value.trim();
+  const m = $("filterMetric").value.trim();
+  const f = $("filterFrom").value.trim();
+  const t = $("filterTo").value.trim();
+  if (c) params.set("client_id", c);
+  if (m) params.set("metric", m);
+  if (f) params.set("from", f);
+  if (t) params.set("to", t);
+
+  const data = await fetch(API + "/api/aggregate?" + params.toString()).then(r => r.json());
+  $("statCount").textContent = data.overall.count;
+  $("statTotal").textContent = data.overall.total;
+  $("statAvg").textContent = data.overall.avg;
+
+  const body = $("byClientBody");
+  body.innerHTML = "";
+  const entries = Object.entries(data.by_client);
+  if (!entries.length) {
+    body.innerHTML = '<tr><td colspan="3" class="empty">no data</td></tr>';
+  } else {
+    entries.forEach(([client, stats]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${client}</td><td>${stats.count}</td><td>${stats.total}</td>`;
+      body.appendChild(tr);
+    });
+  }
+}
+
+$("applyFilters").addEventListener("click", refreshAggregate);
+$("clearFilters").addEventListener("click", () => {
+  $("filterClient").value = ""; $("filterMetric").value = "";
+  $("filterFrom").value = ""; $("filterTo").value = "";
+  refreshAggregate();
+});
+
+refreshAll();
+</script>
+</body>
+</html>
